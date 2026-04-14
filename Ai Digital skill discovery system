@@ -1,0 +1,134 @@
+import React, { useState } from "react"; import { Card, CardContent } from "@/components/ui/card"; import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input"; import { motion } from "framer-motion";
+
+const questions = [ "Are you more introverted or extroverted?", "Do you prefer structure or flexibility?", "Do you enjoy deep focus work or fast-paced tasks?", "Are you more creative, analytical, or practical?", "How do you learn faster: watching, reading, or doing?", "Are you better at problem-solving, storytelling, or organizing?", "Do you prefer working with people, systems/tools, or ideas/content?", "What topics do you naturally enjoy?", "What do people usually ask you for help with?", "Do you have any existing digital or offline skills?", "What device do you have (smartphone or laptop)?", "Do you have stable internet?", "How many hours per week can you commit to learning?", "How urgently do you need income?", "Are you willing to freelance, work remotely, or build a personal brand?" ];
+
+export default function SkillDiscoveryApp() { const [step, setStep] = useState(0); const [answers, setAnswers] = useState({}); const [input, setInput] = useState(""); const [loading, setLoading] = useState(false); const [result, setResult] = useState(null);
+
+const handleNext = async () => { const currentQuestion = questions[step];
+
+const updatedAnswers = {
+  ...answers,
+  [currentQuestion]: input
+};
+
+setAnswers(updatedAnswers);
+setInput("");
+
+if (step + 1 < questions.length) {
+  setStep(step + 1);
+  return;
+}
+
+// FINAL STEP: CALL AI
+setLoading(true);
+
+try {
+  const response = await fetch("/api/analyze-skills", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers: updatedAnswers })
+  });
+
+  const data = await response.json();
+  setResult(data);
+} catch (err) {
+  setResult({ error: "Failed to analyze. Try again." });
+}
+
+setLoading(false);
+
+};
+
+return ( <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4"> <Card className="w-full max-w-xl rounded-2xl shadow-xl"> <CardContent className="p-6">
+
+{loading && (
+        <p className="text-center">Analyzing your digital career path...</p>
+      )}
+
+      {!loading && !result && (
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <h2 className="text-xl font-semibold mb-4">
+            Question {step + 1} of {questions.length}
+          </h2>
+
+          <p className="mb-4 text-gray-700">
+            {questions[step]}
+          </p>
+
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Type your answer..."
+            className="mb-4"
+          />
+
+          <Button onClick={handleNext} disabled={!input.trim()}>
+            {step + 1 === questions.length ? "Get My Career Path" : "Next"}
+          </Button>
+        </motion.div>
+      )}
+
+      {result && (
+        <div>
+          <h2 className="text-xl font-semibold mb-4">
+            Your AI Career Path
+          </h2>
+
+          <pre className="bg-gray-100 p-3 rounded-xl text-xs overflow-auto">
+            {JSON.stringify(result, null, 2)}
+          </pre>
+
+          <Button className="mt-4" onClick={() => window.location.reload()}>
+            Start Again
+          </Button>
+        </div>
+      )}
+    </CardContent>
+  </Card>
+</div>
+
+); }
+
+/* ========================== BACKEND (NEXT.JS API ROUTE) ========================== */
+
+// /pages/api/analyze-skills.js
+
+export default async function handler(req, res) { const { answers } = req.body;
+
+const prompt = ` You are a high-level career strategist AI.
+
+Your job: Analyze the user's answers and recommend:
+
+1. Primary digital skill
+
+
+2. 2 secondary skills
+
+
+3. 2–3 stackable skills
+
+
+4. 90-day roadmap
+
+
+5. Monetization plan to reach $500/month
+
+
+
+User Answers: ${JSON.stringify(answers, null, 2)}
+
+Return structured, practical advice. `;
+
+try { const aiResponse = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": Bearer ${process.env.OPENAI_API_KEY} }, body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: prompt }] }) });
+
+const data = await aiResponse.json();
+
+const result = data.choices?.[0]?.message?.content || "No response";
+
+res.status(200).json({ result });
+
+} catch (error) { res.status(500).json({ error: "AI analysis failed" }); } }
